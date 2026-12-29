@@ -482,9 +482,10 @@ function actualFor(m,type){
   return {pages:m.pages, adhkar:m.adhkar, prayers:m.prayers, tasbeeh:m.tasbeeh, listening:m.listen, hifz:m.hifz, review:m.review, dua:m.duas, tafsir:m.tafsir}[type]||0;
 }
 const TYPE_LABEL={pages:'الورد القرآني', adhkar:'الأذكار', prayers:'الصلوات', tasbeeh:'التسبيح', listening:'الاستماع', hifz:'الحفظ', review:'المراجعة', dua:'الدعاء', tafsir:'التدبر'};
+function tracked(t){ return !!S.settings.track[t==='pages'?'quran':t]; }
 function dayCompletion(m){
-  const tr=S.settings.track; const parts=[];
-  ['pages','adhkar','prayers','tasbeeh','listening','hifz','review'].forEach(t=>{ if(tr[t]) parts.push(clamp(actualFor(m,t)/goalFor(t),0,1)); });
+  const parts=[];
+  ['pages','adhkar','prayers','tasbeeh','listening','hifz','review'].forEach(t=>{ if(tracked(t)) parts.push(clamp(actualFor(m,t)/goalFor(t),0,1)); });
   if(!parts.length) return 0;
   return Math.round(sum(parts)/parts.length*100);
 }
@@ -751,7 +752,7 @@ function suggestions(){
         act:{type:'tafsir', surah:s, ayah:ayah}});
   }
   const last14=rangeMetrics(addDays(k,-13),k).map(x=>x);
-  const weak=['pages','adhkar','listening','hifz','review'].filter(t=>S.settings.track[t]).map(t=>{
+  const weak=['pages','adhkar','listening','hifz','review'].filter(t=>tracked(t)).map(t=>{
     const days=last14.filter(x=>x.has).length||1;
     return {t, r: sum(last14.map(x=>actualFor(x,t)))/days/goalFor(t)};
   }).sort((a,b)=>a.r-b.r)[0];
@@ -830,7 +831,7 @@ function weeklyReport(){
   lines.push('مقارنة بالأسبوع اللي فات: الورد '+(diff>0?'+'+num(diff):num(diff))+' صفحة، والاستماع '+(t.listen-p.listen>0?'+':'')+num(t.listen-p.listen)+' دقيقة.');
   const best=days.slice().sort((a,b)=>dayCompletion(b)-dayCompletion(a))[0];
   if(best && best.has) lines.push('أفضل يوم: '+gregLabel(best.key)+' بنسبة إنجاز '+dayCompletion(best)+'٪.');
-  const weakest=['pages','adhkar','listening','hifz','review'].filter(x=>S.settings.track[x]).map(x=>({x, v:sum(days.map(d=>actualFor(d,x)))/goalFor(x)})).sort((a,b)=>a.v-b.v)[0];
+  const weakest=['pages','adhkar','listening','hifz','review'].filter(x=>tracked(x)).map(x=>({x, v:sum(days.map(d=>actualFor(d,x)))/goalFor(x)})).sort((a,b)=>a.v-b.v)[0];
   if(weakest) lines.push('أضعف عنصر: «'+TYPE_LABEL[weakest.x]+'». اقتراح: قللي هدفه شوية أو اربطيه بعادة موجودة أصلًا (مثلًا الحفظ بعد صلاة العشاء).');
   lines.push('');
   lines.push('ملاحظة: الأرقام دي من اللي سجّلتيه. عدم التسجيل مش معناه عدم العبادة.');
@@ -876,7 +877,7 @@ function analyzeProgress(){
   const days30=last30.filter(m=>m.has).length;
   const best=last30.slice().sort((a,b)=>dayCompletion(b)-dayCompletion(a))[0];
   return 'تحليل تقدّمك:\n\n• آخر ٣٠ يوم: '+days30+' يوم فيه تسجيل ('+Math.round(days30/30*100)+'٪ استمرارية).\n• القرآن: '+num(l30.pages)+' صفحة في ٣٠ يوم (متوسط '+ (l30.pages/30).toFixed(1)+' صفحة/يوم).\n• الاستماع: '+fmtMin(l30.listen)+'.\n• الحفظ: '+num(l30.hifz)+' آية.\n• الصلوات المسجّلة: '+num(l30.prayers)+'.\n• من بداية السنة: '+num(t.pages)+' صفحة، '+fmtMin(t.listen)+' استماع.\n'+(best&&best.has?'• أفضل يوم قريب: '+gregLabel(best.key)+' ('+dayCompletion(best)+'٪).\n':'')+'\nاللي محتاج دعم: '+(function(){
-    const arr=['pages','adhkar','listening','hifz','review'].filter(x=>S.settings.track[x]).map(x=>({x,v:sum(last30.map(m=>actualFor(m,x)))/30/goalFor(x)})).sort((a,b)=>a.v-b.v);
+    const arr=['pages','adhkar','listening','hifz','review'].filter(x=>tracked(x)).map(x=>({x,v:sum(last30.map(m=>actualFor(m,x)))/30/goalFor(x)})).sort((a,b)=>a.v-b.v);
     return arr.slice(0,2).map(o=>TYPE_LABEL[o.x]).join(' و ');
   })()+'. مش مشكلة — قللي الهدف شوية وخلّيه ثابت.';
 }
@@ -1081,7 +1082,8 @@ function viewJourney(){
     ringHTML(clamp((m.listen)/(g.listening),0,1),'استماع',fmtMin(m.listen))+
   '</div>';
   const rows=[['الورد القرآني',m.pages,g.pages,'صفحة'],['الأذكار',m.adhkar,2,''],['الصلوات',m.prayers,5,''],['التسبيح',m.tasbeeh,g.tasbeeh,''],['الاستماع',m.listen,g.listening,'دقيقة'],['الحفظ',m.hifz,g.hifz,'آية'],['المراجعة',m.review,g.review,'آية']];
-  rows.forEach(r=>{ if(!tr[r[0]==='الورد القرآني'?'pages':r[0]==='الأذكار'?'adhkar':r[0]==='الصلوات'?'prayers':r[0]==='التسبيح'?'tasbeeh':r[0]==='الاستماع'?'listening':r[0]==='الحفظ'?'hifz':'review']) return;
+  const keyOf={'الورد القرآني':'pages','الأذكار':'adhkar','الصلوات':'prayers','التسبيح':'tasbeeh','الاستماع':'listening','الحفظ':'hifz','المراجعة':'review'};
+  rows.forEach(r=>{ if(!tracked(keyOf[r[0]])) return;
     html+='<div class="bar-row"><span class="bl">'+r[0]+'</span><span class="bar"><i style="width:'+pct(r[1],r[2])+'%"></i></span><span class="bv">'+num(r[1])+' من '+num(r[2])+'</span></div>'; });
   html+='</div>';
 
